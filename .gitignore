@@ -1,0 +1,37 @@
+# --- Terraform ---
+# Provider plugins downloaded by `terraform init` (large, rebuilt anytime)
+.terraform/
+# State: Terraform's record of real resources. Can contain secrets. Never commit.
+*.tfstate
+*.tfstate.*
+.terraform.tfstate.lock.info
+# Variable values (emails, IDs). Commit a *.tfvars.example instead.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+# Backend settings: bucket name contains the AWS account ID.
+backend.hcl
+# Saved plans and crash logs
+*.tfplan
+crash.log
+crash.*.log
+# Local-only overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# NOTE: .terraform.lock.hcl is NOT ignored on purpose. Commit it.
+
+# --- Python / Lambda ---
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+build/
+dist/
+*.zip
+
+# --- Secrets / OS ---
+.env
+.env.*
+.DS_Store
