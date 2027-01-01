@@ -1,5 +1,6 @@
 """Checks every site in the monitors table and saves the results."""
 
+import json
 import os
 import time
 import urllib.error
@@ -11,6 +12,7 @@ import boto3
 
 REQUEST_TIMEOUT_SECONDS = 10
 RETENTION_DAYS = 30
+METRIC_NAMESPACE = "UptimeMonitor"  # keep in step with infra/monitoring
 
 # Created once per container, then reused by later runs. Faster than per run.
 dynamodb = boto3.resource("dynamodb")
@@ -61,6 +63,35 @@ def check_site(monitor):
     return result
 
 
+def record_metric(monitor, result):
+    """Print a log line that CloudWatch turns into a metric: Down = 1 or 0.
+
+    This is the Embedded Metric Format. It needs no extra permissions or API calls.
+    """
+    monitor_id = monitor["monitor_id"]
+    # Metric dimensions accept ASCII text only, and cannot be empty.
+    name = str(monitor.get("name", "")).encode("ascii", "replace").decode().strip()
+    print(
+        json.dumps(
+            {
+                "_aws": {
+                    "Timestamp": int(time.time() * 1000),
+                    "CloudWatchMetrics": [
+                        {
+                            "Namespace": METRIC_NAMESPACE,
+                            "Dimensions": [["MonitorName", "MonitorId"]],
+                            "Metrics": [{"Name": "Down"}],
+                        }
+                    ],
+                },
+                "MonitorName": name or monitor_id,
+                "MonitorId": monitor_id,
+                "Down": 1 if result["status"] == "down" else 0,
+            }
+        )
+    )
+
+
 def lambda_handler(event, context):
     """Entry point. AWS calls this function on every run."""
     monitors = list_monitors()
@@ -68,6 +99,10 @@ def lambda_handler(event, context):
     # Check sites in parallel, so one slow site does not hold up the rest.
     with ThreadPoolExecutor(max_workers=10) as pool:
         results = list(pool.map(check_site, monitors))
+
+    # Metrics first, so alerts still work if saving to the database fails.
+    for monitor, result in zip(monitors, results):
+        record_metric(monitor, result)
 
     for result in results:
         checks_table.put_item(Item=result)

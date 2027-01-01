@@ -45,8 +45,10 @@ resource "aws_iam_role_policy" "scheduler" {
 # --- Schedule ---
 
 resource "aws_scheduler_schedule" "checker" {
-  name                = "uptime-monitor-checker"
-  schedule_expression = "rate(5 minutes)"
+  name = "uptime-monitor-checker"
+  # Minutes 2, 7, 12 and so on. CloudWatch groups data into 5-minute blocks that
+  # start at 0, 5, 10. Running mid-block puts exactly one check in each block.
+  schedule_expression = "cron(2/5 * * * ? *)"
   state               = "ENABLED" # set to DISABLED to pause checks
 
   # OFF = run on time. Otherwise AWS may spread runs across a time window.
