@@ -1,0 +1,41 @@
+#!/bin/bash
+# Runs once, as root, when a new server first boots. Terraform fills in the lowercase variables.
+set -euo pipefail
+
+# Comes from Amazon's package repository in S3, through the S3 endpoint.
+dnf install -y python3-boto3
+
+# Ask the server's own metadata service who it is, to show on the page.
+TOKEN=$(curl -sf -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 300" http://169.254.169.254/latest/api/token)
+metadata() { curl -sf -H "X-aws-ec2-metadata-token: $TOKEN" "http://169.254.169.254/latest/meta-data/$1"; }
+SERVER_NAME="$(metadata instance-id) in $(metadata placement/availability-zone)"
+
+mkdir -p /opt/dashboard
+echo '${app_code}' | base64 -d > /opt/dashboard/app.py
+
+# systemd starts the app at boot and restarts it if it crashes.
+cat > /etc/systemd/system/dashboard.service <<UNIT
+[Unit]
+Description=Uptime Monitor dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/dashboard/app.py
+Environment="AWS_DEFAULT_REGION=${region}"
+Environment="MONITORS_TABLE=${monitors_table}"
+Environment="CHECKS_TABLE=${checks_table}"
+Environment="PORT=${port}"
+Environment="SERVER_NAME=$SERVER_NAME"
+DynamicUser=yes
+Restart=always
+RestartSec=3
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now dashboard
