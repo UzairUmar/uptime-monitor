@@ -1,0 +1,2 @@
+# Copy to backend.hcl and use your own AWS account ID.
+bucket = "uptime-monitor-tfstate-<ACCOUNT_ID>"
